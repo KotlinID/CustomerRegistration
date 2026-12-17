@@ -22,9 +22,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import id.my.jvm.customerregistration.R
-import id.my.jvm.customerregistration.data.CustomerForm
-import id.my.jvm.customerregistration.data.CustomerFormValidator
-import id.my.jvm.customerregistration.data.Field
+import id.my.jvm.customerregistration.domain.model.CustomerForm
+import id.my.jvm.customerregistration.domain.validation.CustomerFormValidator
+import id.my.jvm.customerregistration.domain.model.Field
 import id.my.jvm.customerregistration.ui.components.AppTextField
 import id.my.jvm.customerregistration.ui.components.DateField
 import id.my.jvm.customerregistration.ui.components.DropdownField
@@ -99,6 +99,8 @@ fun PersonalInfoStep(
 fun ContactAddressStep(
     form: CustomerForm,
     errors: Map<Field, String>,
+    provinces: List<String>,
+    cities: List<String>,
     onChange: (CustomerForm) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -136,8 +138,8 @@ fun ContactAddressStep(
         )
         DropdownField(
             value = form.province,
-            options = CustomerForm.PROVINCES.keys.toList(),
-            onSelected = { if (it != form.province) onChange(form.copy(province = it, city = "")) },
+            options = provinces,
+            onSelected = { onChange(form.copy(province = it)) },
             label = "Provinsi",
             icon = R.drawable.ic_place,
             error = errors[Field.Province],
@@ -145,7 +147,7 @@ fun ContactAddressStep(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DropdownField(
                 value = form.city,
-                options = CustomerForm.PROVINCES[form.province].orEmpty(),
+                options = cities,
                 onSelected = { onChange(form.copy(city = it)) },
                 label = "Kota/Kab.",
                 icon = R.drawable.ic_place,

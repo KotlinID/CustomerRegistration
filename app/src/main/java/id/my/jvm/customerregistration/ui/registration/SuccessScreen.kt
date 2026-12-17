@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import id.my.jvm.customerregistration.R
-import id.my.jvm.customerregistration.data.CustomerForm
+import id.my.jvm.customerregistration.domain.model.CustomerForm
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 
 /**

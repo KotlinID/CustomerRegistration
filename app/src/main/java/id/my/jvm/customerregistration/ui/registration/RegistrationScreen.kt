@@ -32,11 +32,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -45,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.my.jvm.customerregistration.R
-import id.my.jvm.customerregistration.data.CustomerForm
+import id.my.jvm.customerregistration.domain.model.CustomerForm
 import id.my.jvm.customerregistration.ui.components.StepIndicator
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 
@@ -66,7 +70,7 @@ import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 @Composable
 fun RegistrationRoute(
     modifier: Modifier = Modifier,
-    viewModel: RegistrationViewModel = viewModel(),
+    viewModel: RegistrationViewModel = viewModel(factory = RegistrationViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -80,6 +84,7 @@ fun RegistrationRoute(
         onFormChange = viewModel::onFormChange,
         onNext = viewModel::onNext,
         onBack = viewModel::onBack,
+        onSubmitErrorShown = viewModel::onSubmitErrorShown,
         modifier = modifier,
     )
 }
@@ -94,16 +99,28 @@ fun RegistrationScreen(
     onFormChange: (CustomerForm) -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
+    onSubmitErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val step = uiState.step
     val submitting = uiState.submitting
     val focusManager = LocalFocusManager.current
 
+    val snackbarHostState = remember { SnackbarHostState() }
+
     BackHandler(enabled = step > 0 && !submitting, onBack = onBack)
+
+    // Event sekali jalan disimpan di state; UI memberi tahu ViewModel setelah ditampilkan.
+    uiState.submitError?.let { message ->
+        LaunchedEffect(message) {
+            snackbarHostState.showSnackbar(message)
+            onSubmitErrorShown()
+        }
+    }
 
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Pendaftaran Customer") },
@@ -188,7 +205,7 @@ fun RegistrationScreen(
                     ) { target ->
                         when (target) {
                             0 -> PersonalInfoStep(uiState.form, uiState.errors, onFormChange)
-                            1 -> ContactAddressStep(uiState.form, uiState.errors, onFormChange)
+                            1 -> ContactAddressStep(uiState.form, uiState.errors, uiState.provinces, uiState.cities, onFormChange)
                             else -> AccountStep(uiState.form, uiState.errors, onFormChange)
                         }
                     }
@@ -214,6 +231,7 @@ private fun RegistrationScreenPreview() {
             onFormChange = {},
             onNext = {},
             onBack = {},
+            onSubmitErrorShown = {},
         )
     }
 }

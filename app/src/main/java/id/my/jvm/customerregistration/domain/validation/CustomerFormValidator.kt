@@ -1,13 +1,10 @@
-package id.my.jvm.customerregistration.data
+package id.my.jvm.customerregistration.domain.validation
 
-import android.util.Patterns
-import java.time.Instant
+import id.my.jvm.customerregistration.domain.model.CustomerForm
+import id.my.jvm.customerregistration.domain.model.Field
+import id.my.jvm.customerregistration.domain.model.toLocalDate
 import java.time.LocalDate
 import java.time.Period
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.serialization.Serializable
 
 /**
  * Created by IntelliJ IDEA.
@@ -16,67 +13,15 @@ import kotlinx.serialization.Serializable
  * Email: hendisantika@gmail.com
  * Telegram : @hendisantika34
  * Link : s.id/hendisantika
- * Date: 14/12/26
- * Time: 19.28
+ * Date: 18/12/26
+ * Time: 06.53
  */
-
-/**
- * Data form pendaftaran customer (belum terhubung ke backend).
- * `@Serializable` agar bisa disimpan ke SavedStateHandle oleh ViewModel.
- */
-@Serializable
-data class CustomerForm(
-    // Step 1 - Data Pribadi
-    val fullName: String = "",
-    val nik: String = "",
-    val birthPlace: String = "",
-    val birthDateMillis: Long? = null,
-    val gender: String = "",
-    // Step 2 - Kontak & Alamat
-    val email: String = "",
-    val phone: String = "",
-    val address: String = "",
-    val province: String = "",
-    val city: String = "",
-    val postalCode: String = "",
-    // Step 3 - Akun
-    val username: String = "",
-    val password: String = "",
-    val confirmPassword: String = "",
-    val agreeTerms: Boolean = false,
-    val subscribeNewsletter: Boolean = false,
-) {
-    val birthDateText: String
-        get() = birthDateMillis?.let { DATE_FORMAT.format(it.toLocalDate()) } ?: ""
-
-    companion object {
-        val GENDERS = listOf("Laki-laki", "Perempuan")
-
-        val PROVINCES = mapOf(
-            "DKI Jakarta" to listOf("Jakarta Pusat", "Jakarta Selatan", "Jakarta Barat", "Jakarta Timur", "Jakarta Utara"),
-            "Jawa Barat" to listOf("Bandung", "Bekasi", "Bogor", "Depok", "Cimahi", "Tasikmalaya"),
-            "Jawa Tengah" to listOf("Semarang", "Surakarta", "Magelang", "Pekalongan"),
-            "DI Yogyakarta" to listOf("Yogyakarta", "Sleman", "Bantul"),
-            "Jawa Timur" to listOf("Surabaya", "Malang", "Sidoarjo", "Kediri"),
-            "Bali" to listOf("Denpasar", "Badung", "Gianyar"),
-        )
-
-        private val DATE_FORMAT: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.forLanguageTag("id-ID"))
-    }
-}
-
-/** Nama field, dipakai sebagai key pada map error. */
-enum class Field {
-    FullName, Nik, BirthPlace, BirthDate, Gender,
-    Email, Phone, Address, Province, City, PostalCode,
-    Username, Password, ConfirmPassword, AgreeTerms,
-}
-
-fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
 /** Validasi per step. Mengembalikan map field -> pesan error (kosong berarti valid). */
 object CustomerFormValidator {
+
+    /** Pengganti android.util.Patterns agar validator bisa diuji sebagai Kotlin murni. */
+    private val EMAIL_REGEX = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 
     fun validateStep(step: Int, form: CustomerForm): Map<Field, String> = when (step) {
         0 -> validatePersonal(form)
@@ -100,7 +45,7 @@ object CustomerFormValidator {
     }
 
     private fun validateContact(f: CustomerForm) = buildMap {
-        if (!Patterns.EMAIL_ADDRESS.matcher(f.email.trim()).matches()) put(Field.Email, "Format email tidak valid")
+        if (!f.email.trim().matches(EMAIL_REGEX)) put(Field.Email, "Format email tidak valid")
         if (!f.phone.matches(Regex("08\\d{8,11}"))) put(Field.Phone, "Nomor HP diawali 08, 10–13 digit")
         if (f.address.isBlank()) put(Field.Address, "Alamat wajib diisi")
         if (f.province.isBlank()) put(Field.Province, "Pilih provinsi")

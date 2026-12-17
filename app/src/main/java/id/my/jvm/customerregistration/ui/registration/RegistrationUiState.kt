@@ -1,8 +1,8 @@
 package id.my.jvm.customerregistration.ui.registration
 
-import id.my.jvm.customerregistration.data.CustomerForm
-import id.my.jvm.customerregistration.data.CustomerFormValidator
-import id.my.jvm.customerregistration.data.Field
+import id.my.jvm.customerregistration.domain.model.CustomerForm
+import id.my.jvm.customerregistration.domain.validation.CustomerFormValidator
+import id.my.jvm.customerregistration.domain.model.Field
 
 /**
  * Created by IntelliJ IDEA.
@@ -26,6 +26,10 @@ data class RegistrationUiState(
     val showErrors: Boolean = false,
     val submitting: Boolean = false,
     val submitted: Boolean = false,
+    /** Pesan gagal submit; dikosongkan lagi setelah Snackbar tampil. */
+    val submitError: String? = null,
+    val provinces: List<String> = emptyList(),
+    val cities: List<String> = emptyList(),
 ) {
     val errors: Map<Field, String>
         get() = if (showErrors) CustomerFormValidator.validateStep(step, form) else emptyMap()

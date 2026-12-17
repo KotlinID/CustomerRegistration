@@ -2,10 +2,19 @@ package id.my.jvm.customerregistration.ui.registration
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import id.my.jvm.customerregistration.data.CustomerForm
-import id.my.jvm.customerregistration.data.CustomerFormValidator
-import kotlinx.coroutines.delay
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import id.my.jvm.customerregistration.App
+import id.my.jvm.customerregistration.domain.model.AppError
+import id.my.jvm.customerregistration.domain.model.AppResult
+import id.my.jvm.customerregistration.domain.model.CustomerForm
+import id.my.jvm.customerregistration.domain.model.toCustomer
+import id.my.jvm.customerregistration.domain.repository.CustomerRepository
+import id.my.jvm.customerregistration.domain.repository.RegionRepository
+import id.my.jvm.customerregistration.domain.validation.CustomerFormValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,21 +39,38 @@ import kotlinx.serialization.json.Json
  *
  * Form disimpan ke [SavedStateHandle] agar bertahan saat process death.
  * Password sengaja tidak ikut disimpan.
+ *
+ * Dependency diterima lewat constructor (interface), sehingga mudah diganti fake saat test.
  */
 class RegistrationViewModel(
     private val savedStateHandle: SavedStateHandle,
+    private val customerRepository: CustomerRepository,
+    private val regionRepository: RegionRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        RegistrationUiState(
-            form = savedStateHandle.get<String>(KEY_FORM)?.let(::decodeForm) ?: CustomerForm(),
-            step = savedStateHandle[KEY_STEP] ?: 0,
-        ),
+        restoredForm().let { form ->
+            RegistrationUiState(
+                form = form,
+                step = savedStateHandle[KEY_STEP] ?: 0,
+                provinces = regionRepository.provinces(),
+                cities = regionRepository.cities(form.province),
+            )
+        },
     )
     val uiState: StateFlow<RegistrationUiState> = _uiState.asStateFlow()
 
     fun onFormChange(form: CustomerForm) {
-        _uiState.update { it.copy(form = form) }
+        _uiState.update { state ->
+            if (form.province == state.form.province) {
+                state.copy(form = form)
+            } else {
+                // Provinsi berganti: daftar kota diambil ulang dari repository,
+                // kota direset bila tidak termasuk provinsi yang baru.
+                val cities = regionRepository.cities(form.province)
+                state.copy(form = form.copy(city = form.city.takeIf { it in cities }.orEmpty()), cities = cities)
+            }
+        }
         persist()
     }
 
@@ -74,14 +100,22 @@ class RegistrationViewModel(
 
     /** Tombol "Daftarkan Customer Lain" di layar sukses. */
     fun onRegisterAnother() {
-        _uiState.value = RegistrationUiState()
+        _uiState.update { RegistrationUiState(provinces = it.provinces) }
         persist()
     }
 
+    /** Dipanggil UI setelah pesan error ditampilkan, agar tidak tampil ulang saat rotasi. */
+    fun onSubmitErrorShown() {
+        _uiState.update { it.copy(submitError = null) }
+    }
+
     private fun submit() = viewModelScope.launch {
-        _uiState.update { it.copy(submitting = true, showErrors = false) }
-        delay(SUBMIT_DELAY_MS) // Simulasi kirim data; diganti repository di langkah berikutnya.
-        _uiState.update { it.copy(submitting = false, submitted = true) }
+        _uiState.update { it.copy(submitting = true, showErrors = false, submitError = null) }
+        val form = _uiState.value.form
+        when (val result = customerRepository.register(form.toCustomer(), form.password)) {
+            is AppResult.Ok -> _uiState.update { it.copy(submitting = false, submitted = true) }
+            is AppResult.Err -> _uiState.update { it.copy(submitting = false, submitError = result.error.toMessage()) }
+        }
     }
 
     private fun persist() {
@@ -90,12 +124,31 @@ class RegistrationViewModel(
         savedStateHandle[KEY_STEP] = state.step
     }
 
-    private fun decodeForm(json: String): CustomerForm? =
-        runCatching { Json.decodeFromString<CustomerForm>(json) }.getOrNull()
+    private fun restoredForm(): CustomerForm =
+        savedStateHandle.get<String>(KEY_FORM)
+            ?.let { runCatching { Json.decodeFromString<CustomerForm>(it) }.getOrNull() }
+            ?: CustomerForm()
+
+    private fun AppError.toMessage(): String = when (this) {
+        AppError.USERNAME_TAKEN -> "Username sudah dipakai, silakan pilih yang lain"
+        AppError.NETWORK -> "Periksa koneksi internet Anda"
+        else -> "Terjadi kesalahan, silakan coba lagi"
+    }
 
     companion object {
         internal const val KEY_FORM = "form"
         internal const val KEY_STEP = "step"
-        internal const val SUBMIT_DELAY_MS = 1_500L
+
+        /** Factory untuk DI manual: dependency diambil dari AppContainer milik App. */
+        val Factory = viewModelFactory {
+            initializer {
+                val container = (this[APPLICATION_KEY] as App).container
+                RegistrationViewModel(
+                    savedStateHandle = createSavedStateHandle(),
+                    customerRepository = container.customerRepository,
+                    regionRepository = container.regionRepository,
+                )
+            }
+        }
     }
 }
