@@ -1,14 +1,13 @@
 package id.my.jvm.customerregistration.data
 
 import android.util.Patterns
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.serialization.Serializable
 
 /**
  * Created by IntelliJ IDEA.
@@ -21,7 +20,11 @@ import java.util.Locale
  * Time: 19.28
  */
 
-/** Data form pendaftaran customer (UI state saja, belum terhubung ke backend). */
+/**
+ * Data form pendaftaran customer (belum terhubung ke backend).
+ * `@Serializable` agar bisa disimpan ke SavedStateHandle oleh ViewModel.
+ */
+@Serializable
 data class CustomerForm(
     // Step 1 - Data Pribadi
     val fullName: String = "",
@@ -60,36 +63,6 @@ data class CustomerForm(
 
         private val DATE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.forLanguageTag("id-ID"))
-
-        val Saver: Saver<CustomerForm, Any> = listSaver(
-            save = {
-                listOf(
-                    it.fullName, it.nik, it.birthPlace, it.birthDateMillis, it.gender,
-                    it.email, it.phone, it.address, it.province, it.city, it.postalCode,
-                    it.username, it.password, it.confirmPassword, it.agreeTerms, it.subscribeNewsletter,
-                )
-            },
-            restore = {
-                CustomerForm(
-                    fullName = it[0] as String,
-                    nik = it[1] as String,
-                    birthPlace = it[2] as String,
-                    birthDateMillis = it[3] as Long?,
-                    gender = it[4] as String,
-                    email = it[5] as String,
-                    phone = it[6] as String,
-                    address = it[7] as String,
-                    province = it[8] as String,
-                    city = it[9] as String,
-                    postalCode = it[10] as String,
-                    username = it[11] as String,
-                    password = it[12] as String,
-                    confirmPassword = it[13] as String,
-                    agreeTerms = it[14] as Boolean,
-                    subscribeNewsletter = it[15] as Boolean,
-                )
-            },
-        )
     }
 }
 

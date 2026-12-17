@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import id.my.jvm.customerregistration.ui.registration.RegistrationScreen
+import id.my.jvm.customerregistration.ui.registration.RegistrationRoute
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 
 /**
@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CustomerRegistrationTheme {
-                RegistrationScreen()
+                RegistrationRoute()
             }
         }
     }

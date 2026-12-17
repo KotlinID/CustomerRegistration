@@ -36,25 +36,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import id.my.jvm.customerregistration.R
 import id.my.jvm.customerregistration.data.CustomerForm
-import id.my.jvm.customerregistration.data.CustomerFormValidator
-import id.my.jvm.customerregistration.data.Field
 import id.my.jvm.customerregistration.ui.components.StepIndicator
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
-import kotlinx.coroutines.delay
 
 /**
  * Created by IntelliJ IDEA.
@@ -67,49 +60,47 @@ import kotlinx.coroutines.delay
  * Time: 19.28
  */
 
-private val STEPS = listOf("Data Pribadi", "Kontak & Alamat", "Akun")
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Route: mengambil [RegistrationViewModel] dan meneruskan state + event ke layar stateless.
+ */
 @Composable
-fun RegistrationScreen(modifier: Modifier = Modifier) {
-    var form by rememberSaveable(stateSaver = CustomerForm.Saver) { mutableStateOf(CustomerForm()) }
-    var step by rememberSaveable { mutableIntStateOf(0) }
-    var submitted by rememberSaveable { mutableStateOf(false) }
-    var submitting by remember { mutableStateOf(false) }
-    // Error hanya ditampilkan setelah user menekan "Lanjut" pada step tersebut.
-    var showErrors by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
+fun RegistrationRoute(
+    modifier: Modifier = Modifier,
+    viewModel: RegistrationViewModel = viewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val errors: Map<Field, String> =
-        if (showErrors) CustomerFormValidator.validateStep(step, form) else emptyMap()
-
-    // Simulasi proses kirim data (UI only, tanpa backend).
-    LaunchedEffect(submitting) {
-        if (submitting) {
-            delay(1500)
-            submitting = false
-            submitted = true
-        }
-    }
-
-    if (submitted) {
-        SuccessScreen(
-            form = form,
-            onDone = {
-                form = CustomerForm()
-                step = 0
-                showErrors = false
-                submitted = false
-            },
-            modifier = modifier,
-        )
+    if (uiState.submitted) {
+        SuccessScreen(form = uiState.form, onDone = viewModel::onRegisterAnother, modifier = modifier)
         return
     }
 
-    BackHandler(enabled = step > 0 && !submitting) {
-        showErrors = false
-        step--
-    }
+    RegistrationScreen(
+        uiState = uiState,
+        onFormChange = viewModel::onFormChange,
+        onNext = viewModel::onNext,
+        onBack = viewModel::onBack,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Screen stateless: hanya menggambar [uiState] dan meneruskan aksi user lewat lambda.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RegistrationScreen(
+    uiState: RegistrationUiState,
+    onFormChange: (CustomerForm) -> Unit,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val step = uiState.step
+    val submitting = uiState.submitting
+    val focusManager = LocalFocusManager.current
+
+    BackHandler(enabled = step > 0 && !submitting, onBack = onBack)
 
     Scaffold(
         modifier = modifier,
@@ -118,7 +109,7 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
                 title = { Text("Pendaftaran Customer") },
                 navigationIcon = {
                     if (step > 0) {
-                        IconButton(onClick = { showErrors = false; step-- }, enabled = !submitting) {
+                        IconButton(onClick = onBack, enabled = !submitting) {
                             Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Kembali")
                         }
                     }
@@ -142,7 +133,7 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
                 ) {
                     if (step > 0) {
                         OutlinedButton(
-                            onClick = { showErrors = false; step-- },
+                            onClick = onBack,
                             enabled = !submitting,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -153,12 +144,7 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
                     Button(
                         onClick = {
                             focusManager.clearFocus()
-                            if (CustomerFormValidator.validateStep(step, form).isEmpty()) {
-                                showErrors = false
-                                if (step < STEPS.lastIndex) step++ else submitting = true
-                            } else {
-                                showErrors = true
-                            }
+                            onNext()
                         },
                         enabled = !submitting,
                         shape = RoundedCornerShape(12.dp),
@@ -173,7 +159,7 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
                                 modifier = Modifier.size(22.dp),
                             )
                         } else {
-                            Text(if (step < STEPS.lastIndex) "Lanjut" else "Daftar Sekarang")
+                            Text(if (uiState.isLastStep) "Daftar Sekarang" else "Lanjut")
                         }
                     }
                 }
@@ -187,7 +173,7 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
-            StepIndicator(steps = STEPS, current = step)
+            StepIndicator(steps = RegistrationUiState.STEPS, current = step)
             Spacer(Modifier.height(20.dp))
             ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.padding(20.dp)) {
@@ -200,18 +186,17 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
                         },
                         label = "stepContent",
                     ) { target ->
-                        val update: (CustomerForm) -> Unit = { form = it }
                         when (target) {
-                            0 -> PersonalInfoStep(form, errors, update)
-                            1 -> ContactAddressStep(form, errors, update)
-                            else -> AccountStep(form, errors, update)
+                            0 -> PersonalInfoStep(uiState.form, uiState.errors, onFormChange)
+                            1 -> ContactAddressStep(uiState.form, uiState.errors, onFormChange)
+                            else -> AccountStep(uiState.form, uiState.errors, onFormChange)
                         }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "Langkah ${step + 1} dari ${STEPS.size}",
+                "Langkah ${step + 1} dari ${RegistrationUiState.STEPS.size}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally),
@@ -223,5 +208,12 @@ fun RegistrationScreen(modifier: Modifier = Modifier) {
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
 private fun RegistrationScreenPreview() {
-    CustomerRegistrationTheme { RegistrationScreen() }
+    CustomerRegistrationTheme {
+        RegistrationScreen(
+            uiState = RegistrationUiState(),
+            onFormChange = {},
+            onNext = {},
+            onBack = {},
+        )
+    }
 }
