@@ -7,7 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -101,5 +101,5 @@ private fun NavController.navigateToSuccess(customerId: Long) {
 @Composable
 private fun NavBackStackEntry.registrationViewModel(navController: NavController): RegistrationViewModel {
     val parentEntry = remember(this) { navController.getBackStackEntry<RegistrationGraph>() }
-    return viewModel(viewModelStoreOwner = parentEntry, factory = RegistrationViewModel.Factory)
+    return hiltViewModel(parentEntry)
 }

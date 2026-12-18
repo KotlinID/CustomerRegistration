@@ -7,6 +7,7 @@ import id.my.jvm.customerregistration.domain.repository.CustomerRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
 
 /**
  * Created by IntelliJ IDEA.
@@ -24,8 +25,13 @@ import kotlinx.coroutines.sync.withLock
  * Data hilang saat proses aplikasi mati; di Sesi 3 diganti implementasi yang memanggil customer-api.
  */
 class FakeCustomerRepository(
-    private val latencyMs: Long = 1_500,
+    private val latencyMs: Long,
 ) : CustomerRepository {
+
+    /** Konstruktor yang dipakai Hilt; test memakai konstruktor utama dengan latensi 0. */
+    @Inject
+    constructor() : this(latencyMs = 1_500)
+
 
     private val mutex = Mutex()
     private val customers = mutableMapOf<Long, Customer>()

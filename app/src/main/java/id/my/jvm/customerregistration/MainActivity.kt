@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dagger.hilt.android.AndroidEntryPoint
 import id.my.jvm.customerregistration.ui.navigation.AppNavHost
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 
@@ -18,6 +19,7 @@ import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
  * Time: 06.01
  */
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

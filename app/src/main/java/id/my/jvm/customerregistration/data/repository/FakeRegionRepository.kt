@@ -1,6 +1,7 @@
 package id.my.jvm.customerregistration.data.repository
 
 import id.my.jvm.customerregistration.domain.repository.RegionRepository
+import javax.inject.Inject
 
 /**
  * Created by IntelliJ IDEA.
@@ -14,7 +15,7 @@ import id.my.jvm.customerregistration.domain.repository.RegionRepository
  */
 
 /** Data wilayah statis. Kelak bisa diganti data dari API (single source of truth). */
-class FakeRegionRepository : RegionRepository {
+class FakeRegionRepository @Inject constructor() : RegionRepository {
 
     private val regions = mapOf(
         "DKI Jakarta" to listOf("Jakarta Pusat", "Jakarta Selatan", "Jakarta Barat", "Jakarta Timur", "Jakarta Utara"),

@@ -2,12 +2,8 @@ package id.my.jvm.customerregistration.ui.registration
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import id.my.jvm.customerregistration.App
+import dagger.hilt.android.lifecycle.HiltViewModel
 import id.my.jvm.customerregistration.domain.model.AppError
 import id.my.jvm.customerregistration.domain.model.AppResult
 import id.my.jvm.customerregistration.domain.model.CustomerForm
@@ -20,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 import kotlinx.serialization.json.Json
 
 /**
@@ -42,7 +39,8 @@ import kotlinx.serialization.json.Json
  *
  * Dependency diterima lewat constructor (interface), sehingga mudah diganti fake saat test.
  */
-class RegistrationViewModel(
+@HiltViewModel
+class RegistrationViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val customerRepository: CustomerRepository,
     private val regionRepository: RegionRepository,
@@ -138,17 +136,5 @@ class RegistrationViewModel(
 
     companion object {
         internal const val KEY_FORM = "form"
-
-        /** Factory untuk DI manual: dependency diambil dari AppContainer milik App. */
-        val Factory = viewModelFactory {
-            initializer {
-                val container = (this[APPLICATION_KEY] as App).container
-                RegistrationViewModel(
-                    savedStateHandle = createSavedStateHandle(),
-                    customerRepository = container.customerRepository,
-                    regionRepository = container.regionRepository,
-                )
-            }
-        }
     }
 }

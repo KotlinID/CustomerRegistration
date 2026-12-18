@@ -1,7 +1,7 @@
 package id.my.jvm.customerregistration
 
 import android.app.Application
-import id.my.jvm.customerregistration.di.AppContainer
+import dagger.hilt.android.HiltAndroidApp
 
 /**
  * Created by IntelliJ IDEA.
@@ -14,12 +14,6 @@ import id.my.jvm.customerregistration.di.AppContainer
  * Time: 06.53
  */
 
-class App : Application() {
-    lateinit var container: AppContainer
-        private set
-
-    override fun onCreate() {
-        super.onCreate()
-        container = AppContainer()
-    }
-}
+/** Titik awal graph dependency Hilt; menggantikan AppContainer dari DI manual. */
+@HiltAndroidApp
+class App : Application()

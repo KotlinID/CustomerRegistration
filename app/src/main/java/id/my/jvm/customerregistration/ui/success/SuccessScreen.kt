@@ -40,7 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import id.my.jvm.customerregistration.R
 import id.my.jvm.customerregistration.domain.model.Customer
 import java.time.LocalDate
@@ -64,7 +64,7 @@ import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 fun SuccessRoute(
     onRegisterAnother: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: SuccessViewModel = viewModel(factory = SuccessViewModel.Factory),
+    viewModel: SuccessViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 

@@ -2,13 +2,9 @@ package id.my.jvm.customerregistration.ui.success
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.toRoute
-import id.my.jvm.customerregistration.App
+import dagger.hilt.android.lifecycle.HiltViewModel
 import id.my.jvm.customerregistration.domain.model.AppResult
 import id.my.jvm.customerregistration.domain.repository.CustomerRepository
 import id.my.jvm.customerregistration.ui.navigation.Success
@@ -16,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
 
 /**
  * Created by IntelliJ IDEA.
@@ -32,7 +29,8 @@ import kotlinx.coroutines.flow.stateIn
  * Membaca argumen navigasi [Success.customerId] dari [SavedStateHandle] lalu mengambil
  * data customer dari repository (kirim id, bukan objek besar).
  */
-class SuccessViewModel(
+@HiltViewModel
+class SuccessViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     customerRepository: CustomerRepository,
 ) : ViewModel() {
@@ -47,15 +45,4 @@ class SuccessViewModel(
             },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SuccessUiState.Loading)
-
-    companion object {
-        val Factory = viewModelFactory {
-            initializer {
-                SuccessViewModel(
-                    savedStateHandle = createSavedStateHandle(),
-                    customerRepository = (this[APPLICATION_KEY] as App).container.customerRepository,
-                )
-            }
-        }
-    }
 }
