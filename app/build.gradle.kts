@@ -24,6 +24,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Satu codebase, dua environment: dev (emulator -> backend lokal) dan prod.
+    flavorDimensions += "environment"
+    productFlavors {
+        create("dev") {
+            dimension = "environment"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            // 10.0.2.2 = localhost mesin host dari dalam emulator.
+            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/\"")
+            buildConfigField("String", "ENV_LABEL", "\"DEV\"")
+            resValue("string", "app_name", "Pendaftaran Customer (Dev)")
+        }
+        create("prod") {
+            dimension = "environment"
+            buildConfigField("String", "BASE_URL", "\"https://customers.jvm.my.id/\"")
+            buildConfigField("String", "ENV_LABEL", "\"\"")
+            resValue("string", "app_name", "Pendaftaran Customer")
+        }
+    }
+
     buildTypes {
         release {
             optimization {
@@ -38,6 +58,8 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+        resValues = true
     }
 }
 

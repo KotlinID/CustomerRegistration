@@ -42,8 +42,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.my.jvm.customerregistration.BuildConfig
 import id.my.jvm.customerregistration.R
 import id.my.jvm.customerregistration.domain.model.CustomerForm
+import id.my.jvm.customerregistration.ui.components.EnvironmentBadge
 import id.my.jvm.customerregistration.ui.components.StepIndicator
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 
@@ -134,7 +136,12 @@ fun RegistrationScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Pendaftaran Customer") },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pendaftaran Customer")
+                        EnvironmentBadge(label = BuildConfig.ENV_LABEL, modifier = Modifier.padding(start = 8.dp))
+                    }
+                },
                 navigationIcon = {
                     if (step > 0) {
                         IconButton(onClick = onBack, enabled = !submitting) {
