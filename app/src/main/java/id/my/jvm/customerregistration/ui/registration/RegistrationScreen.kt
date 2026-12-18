@@ -1,12 +1,6 @@
 package id.my.jvm.customerregistration.ui.registration
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,13 +35,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import id.my.jvm.customerregistration.R
 import id.my.jvm.customerregistration.domain.model.CustomerForm
 import id.my.jvm.customerregistration.ui.components.StepIndicator
@@ -65,36 +59,52 @@ import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
  */
 
 /**
- * Route: mengambil [RegistrationViewModel] dan meneruskan state + event ke layar stateless.
+ * Route satu step: menerima ViewModel bersama (di-scope ke RegistrationGraph) dan lambda navigasi
+ * dari NavHost. ViewModel tidak pernah memegang NavController.
  */
 @Composable
-fun RegistrationRoute(
+fun RegistrationStepRoute(
+    step: Int,
+    viewModel: RegistrationViewModel,
+    onNavigateNext: () -> Unit,
+    onNavigateBack: () -> Unit,
+    onRegistered: (customerId: Long) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: RegistrationViewModel = viewModel(factory = RegistrationViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    if (uiState.submitted) {
-        SuccessScreen(form = uiState.form, onDone = viewModel::onRegisterAnother, modifier = modifier)
-        return
+    // Event sukses disimpan di state; navigasi dijalankan NavHost lalu ViewModel diberi tahu.
+    uiState.registeredCustomerId?.let { customerId ->
+        LaunchedEffect(customerId) {
+            onRegistered(customerId)
+            viewModel.onRegistrationHandled()
+        }
     }
 
     RegistrationScreen(
+        step = step,
         uiState = uiState,
         onFormChange = viewModel::onFormChange,
-        onNext = viewModel::onNext,
-        onBack = viewModel::onBack,
+        onNext = {
+            if (step == RegistrationUiState.LAST_STEP) {
+                viewModel.submit()
+            } else if (viewModel.validateStep(step)) {
+                onNavigateNext()
+            }
+        },
+        onBack = onNavigateBack,
         onSubmitErrorShown = viewModel::onSubmitErrorShown,
         modifier = modifier,
     )
 }
 
 /**
- * Screen stateless: hanya menggambar [uiState] dan meneruskan aksi user lewat lambda.
+ * Screen stateless: hanya menggambar [uiState] untuk [step] dan meneruskan aksi user lewat lambda.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegistrationScreen(
+    step: Int,
     uiState: RegistrationUiState,
     onFormChange: (CustomerForm) -> Unit,
     onNext: () -> Unit,
@@ -102,13 +112,14 @@ fun RegistrationScreen(
     onSubmitErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val step = uiState.step
     val submitting = uiState.submitting
+    val isLastStep = step == RegistrationUiState.LAST_STEP
+    val errors = uiState.errorsFor(step)
     val focusManager = LocalFocusManager.current
-
     val snackbarHostState = remember { SnackbarHostState() }
 
-    BackHandler(enabled = step > 0 && !submitting, onBack = onBack)
+    // Tombol back sistem ditangani NavHost; selama submit, back dicegat agar proses tidak terputus.
+    BackHandler(enabled = submitting) {}
 
     // Event sekali jalan disimpan di state; UI memberi tahu ViewModel setelah ditampilkan.
     uiState.submitError?.let { message ->
@@ -176,7 +187,7 @@ fun RegistrationScreen(
                                 modifier = Modifier.size(22.dp),
                             )
                         } else {
-                            Text(if (uiState.isLastStep) "Daftar Sekarang" else "Lanjut")
+                            Text(if (isLastStep) "Daftar Sekarang" else "Lanjut")
                         }
                     }
                 }
@@ -194,20 +205,10 @@ fun RegistrationScreen(
             Spacer(Modifier.height(20.dp))
             ElevatedCard(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.padding(20.dp)) {
-                    AnimatedContent(
-                        targetState = step,
-                        transitionSpec = {
-                            val forward = targetState > initialState
-                            (slideInHorizontally { if (forward) it / 3 else -it / 3 } + fadeIn()) togetherWith
-                                (slideOutHorizontally { if (forward) -it / 3 else it / 3 } + fadeOut())
-                        },
-                        label = "stepContent",
-                    ) { target ->
-                        when (target) {
-                            0 -> PersonalInfoStep(uiState.form, uiState.errors, onFormChange)
-                            1 -> ContactAddressStep(uiState.form, uiState.errors, uiState.provinces, uiState.cities, onFormChange)
-                            else -> AccountStep(uiState.form, uiState.errors, onFormChange)
-                        }
+                    when (step) {
+                        0 -> PersonalInfoStep(uiState.form, errors, onFormChange)
+                        1 -> ContactAddressStep(uiState.form, errors, uiState.provinces, uiState.cities, onFormChange)
+                        else -> AccountStep(uiState.form, errors, onFormChange)
                     }
                 }
             }
@@ -216,7 +217,7 @@ fun RegistrationScreen(
                 "Langkah ${step + 1} dari ${RegistrationUiState.STEPS.size}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
     }
@@ -227,6 +228,7 @@ fun RegistrationScreen(
 private fun RegistrationScreenPreview() {
     CustomerRegistrationTheme {
         RegistrationScreen(
+            step = 0,
             uiState = RegistrationUiState(),
             onFormChange = {},
             onNext = {},

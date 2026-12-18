@@ -34,8 +34,8 @@ import kotlinx.serialization.json.Json
  */
 
 /**
- * State holder layar pendaftaran: menyimpan [RegistrationUiState] dan logika presentasi
- * (validasi per step, pindah step, submit).
+ * State holder alur pendaftaran: menyimpan [RegistrationUiState] dan logika presentasi
+ * (validasi per step, submit). Di-scope ke RegistrationGraph sehingga dipakai bersama oleh ketiga step.
  *
  * Form disimpan ke [SavedStateHandle] agar bertahan saat process death.
  * Password sengaja tidak ikut disimpan.
@@ -52,7 +52,6 @@ class RegistrationViewModel(
         restoredForm().let { form ->
             RegistrationUiState(
                 form = form,
-                step = savedStateHandle[KEY_STEP] ?: 0,
                 provinces = regionRepository.provinces(),
                 cities = regionRepository.cities(form.province),
             )
@@ -74,34 +73,46 @@ class RegistrationViewModel(
         persist()
     }
 
-    /** Tombol "Lanjut" / "Daftar Sekarang". */
-    fun onNext() {
+    /**
+     * Validasi satu step saat user menekan "Lanjut". Mengembalikan true bila valid;
+     * navigasi ke step berikutnya dijalankan NavHost, bukan ViewModel.
+     */
+    fun validateStep(step: Int): Boolean {
+        val valid = CustomerFormValidator.validateStep(step, _uiState.value.form).isEmpty()
+        _uiState.update { it.copy(errorStep = if (valid) null else step) }
+        return valid
+    }
+
+    /** Tombol "Daftar Sekarang" di step terakhir. */
+    fun submit() {
         val state = _uiState.value
         if (state.submitting) return
-        if (CustomerFormValidator.validateStep(state.step, state.form).isNotEmpty()) {
-            _uiState.update { it.copy(showErrors = true) }
+        val invalidStep = RegistrationUiState.STEPS.indices.firstOrNull {
+            CustomerFormValidator.validateStep(it, state.form).isNotEmpty()
+        }
+        if (invalidStep != null) {
+            _uiState.update {
+                it.copy(
+                    errorStep = invalidStep,
+                    submitError = if (invalidStep == RegistrationUiState.LAST_STEP) null
+                    else "Lengkapi data pada langkah ${invalidStep + 1}",
+                )
+            }
             return
         }
-        if (state.isLastStep) {
-            submit()
-        } else {
-            _uiState.update { it.copy(step = it.step + 1, showErrors = false) }
-            persist()
+        viewModelScope.launch {
+            _uiState.update { it.copy(submitting = true, errorStep = null, submitError = null) }
+            val form = _uiState.value.form
+            when (val result = customerRepository.register(form.toCustomer(), form.password)) {
+                is AppResult.Ok -> _uiState.update { it.copy(submitting = false, registeredCustomerId = result.data.id) }
+                is AppResult.Err -> _uiState.update { it.copy(submitting = false, submitError = result.error.toMessage()) }
+            }
         }
     }
 
-    /** Tombol "Kembali" dan tombol back sistem. */
-    fun onBack() {
-        val state = _uiState.value
-        if (state.step == 0 || state.submitting) return
-        _uiState.update { it.copy(step = it.step - 1, showErrors = false) }
-        persist()
-    }
-
-    /** Tombol "Daftarkan Customer Lain" di layar sukses. */
-    fun onRegisterAnother() {
-        _uiState.update { RegistrationUiState(provinces = it.provinces) }
-        persist()
+    /** Dipanggil UI setelah bernavigasi ke layar sukses. */
+    fun onRegistrationHandled() {
+        _uiState.update { it.copy(registeredCustomerId = null) }
     }
 
     /** Dipanggil UI setelah pesan error ditampilkan, agar tidak tampil ulang saat rotasi. */
@@ -109,19 +120,9 @@ class RegistrationViewModel(
         _uiState.update { it.copy(submitError = null) }
     }
 
-    private fun submit() = viewModelScope.launch {
-        _uiState.update { it.copy(submitting = true, showErrors = false, submitError = null) }
-        val form = _uiState.value.form
-        when (val result = customerRepository.register(form.toCustomer(), form.password)) {
-            is AppResult.Ok -> _uiState.update { it.copy(submitting = false, submitted = true) }
-            is AppResult.Err -> _uiState.update { it.copy(submitting = false, submitError = result.error.toMessage()) }
-        }
-    }
-
     private fun persist() {
-        val state = _uiState.value
-        savedStateHandle[KEY_FORM] = Json.encodeToString(state.form.copy(password = "", confirmPassword = ""))
-        savedStateHandle[KEY_STEP] = state.step
+        val form = _uiState.value.form
+        savedStateHandle[KEY_FORM] = Json.encodeToString(form.copy(password = "", confirmPassword = ""))
     }
 
     private fun restoredForm(): CustomerForm =
@@ -137,7 +138,6 @@ class RegistrationViewModel(
 
     companion object {
         internal const val KEY_FORM = "form"
-        internal const val KEY_STEP = "step"
 
         /** Factory untuk DI manual: dependency diambil dari AppContainer milik App. */
         val Factory = viewModelFactory {

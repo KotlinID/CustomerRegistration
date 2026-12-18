@@ -35,15 +35,12 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegistrationViewModelTest {
 
-    private val validPersonal = CustomerForm(
+    private val validForm = CustomerForm(
         fullName = "Budi Santoso",
         nik = "3273010101900001",
         birthPlace = "Bandung",
         birthDateMillis = 631_152_000_000, // 1 Januari 1990
         gender = "Laki-laki",
-    )
-
-    private val validForm = validPersonal.copy(
         email = "budi@email.com",
         phone = "081234567890",
         address = "Jl. Merdeka No. 10",
@@ -62,13 +59,6 @@ class RegistrationViewModelTest {
         regionRepository = FakeRegionRepository(),
     )
 
-    /** Isi form valid lalu tekan "Lanjut" sampai step terakhir. */
-    private fun RegistrationViewModel.fillUntilLastStep(form: CustomerForm = validForm) {
-        onFormChange(form)
-        onNext()
-        onNext()
-    }
-
     @Before
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
 
@@ -76,74 +66,34 @@ class RegistrationViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `state awal berada di step pertama tanpa error dan provinsi termuat`() {
+    fun `state awal tanpa error dan provinsi termuat dari repository`() {
         val state = viewModel().uiState.value
 
-        assertEquals(0, state.step)
-        assertFalse(state.showErrors)
-        assertTrue(state.errors.isEmpty())
+        assertNull(state.errorStep)
+        assertTrue(state.errorsFor(0).isEmpty())
         assertTrue("Jawa Barat" in state.provinces)
     }
 
     @Test
-    fun `lanjut dengan form kosong menampilkan error dan tetap di step pertama`() {
+    fun `validasi step dengan form kosong gagal dan menampilkan error step itu saja`() {
         val vm = viewModel()
 
-        vm.onNext()
+        assertFalse(vm.validateStep(0))
 
         val state = vm.uiState.value
-        assertEquals(0, state.step)
-        assertTrue(state.showErrors)
-        assertEquals("Nama lengkap wajib diisi", state.errors[Field.FullName])
+        assertEquals("Nama lengkap wajib diisi", state.errorsFor(0)[Field.FullName])
+        assertTrue(state.errorsFor(1).isEmpty())
     }
 
     @Test
-    fun `lanjut dengan data pribadi valid pindah ke step kedua`() {
+    fun `validasi step dengan data valid berhasil dan menghapus error`() {
         val vm = viewModel()
+        vm.validateStep(0)
 
-        vm.onFormChange(validPersonal)
-        vm.onNext()
+        vm.onFormChange(validForm)
 
-        assertEquals(1, vm.uiState.value.step)
-        assertFalse(vm.uiState.value.showErrors)
-    }
-
-    @Test
-    fun `kembali dari step kedua ke step pertama`() {
-        val vm = viewModel()
-        vm.onFormChange(validPersonal)
-        vm.onNext()
-
-        vm.onBack()
-
-        assertEquals(0, vm.uiState.value.step)
-    }
-
-    @Test
-    fun `form disimpan ke SavedStateHandle tanpa password`() {
-        val handle = SavedStateHandle()
-        val vm = viewModel(handle)
-
-        vm.onFormChange(validPersonal.copy(password = "rahasia123", confirmPassword = "rahasia123"))
-
-        val saved = Json.decodeFromString<CustomerForm>(handle.get<String>(RegistrationViewModel.KEY_FORM)!!)
-        assertEquals("Budi Santoso", saved.fullName)
-        assertEquals("", saved.password)
-        assertEquals("", saved.confirmPassword)
-    }
-
-    @Test
-    fun `state dipulihkan dari SavedStateHandle setelah process death`() {
-        val handle = SavedStateHandle()
-        viewModel(handle).apply {
-            onFormChange(validPersonal)
-            onNext()
-        }
-
-        val restored = viewModel(handle).uiState.value
-
-        assertEquals(1, restored.step)
-        assertEquals("Budi Santoso", restored.form.fullName)
+        assertTrue(vm.validateStep(0))
+        assertNull(vm.uiState.value.errorStep)
     }
 
     @Test
@@ -159,27 +109,66 @@ class RegistrationViewModelTest {
     }
 
     @Test
-    fun `submit berhasil menandai submitted`() = runTest {
-        val vm = viewModel()
-        vm.fillUntilLastStep()
+    fun `form disimpan ke SavedStateHandle tanpa password`() {
+        val handle = SavedStateHandle()
 
-        vm.onNext()
+        viewModel(handle).onFormChange(validForm)
+
+        val saved = Json.decodeFromString<CustomerForm>(handle.get<String>(RegistrationViewModel.KEY_FORM)!!)
+        assertEquals("Budi Santoso", saved.fullName)
+        assertEquals("", saved.password)
+        assertEquals("", saved.confirmPassword)
+    }
+
+    @Test
+    fun `form dipulihkan dari SavedStateHandle setelah process death`() {
+        val handle = SavedStateHandle()
+        viewModel(handle).onFormChange(validForm)
+
+        val restored = viewModel(handle).uiState.value
+
+        assertEquals("Budi Santoso", restored.form.fullName)
+        assertEquals(listOf("Bandung", "Bekasi", "Bogor", "Depok", "Cimahi", "Tasikmalaya"), restored.cities)
+    }
+
+    @Test
+    fun `submit berhasil menghasilkan event id customer`() = runTest {
+        val vm = viewModel()
+        vm.onFormChange(validForm)
+
+        vm.submit()
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.submitting)
-        assertTrue(vm.uiState.value.submitted)
+        assertEquals(1L, vm.uiState.value.registeredCustomerId)
+
+        vm.onRegistrationHandled()
+        assertNull(vm.uiState.value.registeredCustomerId)
+    }
+
+    @Test
+    fun `submit dengan step terakhir belum valid menampilkan error tanpa memanggil repository`() = runTest {
+        val vm = viewModel()
+        vm.onFormChange(validForm.copy(agreeTerms = false))
+
+        vm.submit()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(RegistrationUiState.LAST_STEP, state.errorStep)
+        assertNull(state.registeredCustomerId)
     }
 
     @Test
     fun `submit dengan username terpakai menampilkan pesan error`() = runTest {
         val vm = viewModel()
-        vm.fillUntilLastStep(validForm.copy(username = "admin"))
+        vm.onFormChange(validForm.copy(username = "admin"))
 
-        vm.onNext()
+        vm.submit()
         advanceUntilIdle()
 
         val state = vm.uiState.value
-        assertFalse(state.submitted)
+        assertNull(state.registeredCustomerId)
         assertEquals("Username sudah dipakai, silakan pilih yang lain", state.submitError)
 
         vm.onSubmitErrorShown()

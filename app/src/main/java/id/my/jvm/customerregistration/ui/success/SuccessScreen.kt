@@ -1,9 +1,10 @@
-package id.my.jvm.customerregistration.ui.registration
+package id.my.jvm.customerregistration.ui.success
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +39,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import id.my.jvm.customerregistration.R
-import id.my.jvm.customerregistration.domain.model.CustomerForm
+import id.my.jvm.customerregistration.domain.model.Customer
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
 
 /**
@@ -52,8 +59,26 @@ import id.my.jvm.customerregistration.ui.theme.CustomerRegistrationTheme
  * Time: 19.28
  */
 
+/** Route layar sukses: ViewModel mengambil data customer berdasarkan id dari argumen navigasi. */
 @Composable
-fun SuccessScreen(form: CustomerForm, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun SuccessRoute(
+    onRegisterAnother: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SuccessViewModel = viewModel(factory = SuccessViewModel.Factory),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    when (val state = uiState) {
+        SuccessUiState.Loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        is SuccessUiState.Loaded -> SuccessScreen(state.customer, onRegisterAnother, modifier)
+        SuccessUiState.NotFound -> CustomerNotFound(onRegisterAnother, modifier)
+    }
+}
+
+@Composable
+fun SuccessScreen(customer: Customer, onDone: () -> Unit, modifier: Modifier = Modifier) {
     var appeared by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (appeared) 1f else 0.3f,
@@ -83,8 +108,8 @@ fun SuccessScreen(form: CustomerForm, onDone: () -> Unit, modifier: Modifier = M
             Text("Pendaftaran Berhasil!", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Terima kasih, ${form.fullName.trim().substringBefore(' ')}. Akun Anda telah terdaftar. " +
-                    "Link verifikasi telah dikirim ke ${form.email}.",
+                "Terima kasih, ${customer.fullName.substringBefore(' ')}. Akun Anda telah terdaftar. " +
+                    "Link verifikasi telah dikirim ke ${customer.email}.",
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -94,14 +119,15 @@ fun SuccessScreen(form: CustomerForm, onDone: () -> Unit, modifier: Modifier = M
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Ringkasan Data", style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
-                    SummaryRow("Nama", form.fullName)
-                    SummaryRow("NIK", form.nik.maskNik())
-                    SummaryRow("TTL", "${form.birthPlace}, ${form.birthDateText}")
-                    SummaryRow("Jenis Kelamin", form.gender)
-                    SummaryRow("Email", form.email)
-                    SummaryRow("No. HP", form.phone)
-                    SummaryRow("Alamat", "${form.address}, ${form.city}, ${form.province} ${form.postalCode}")
-                    SummaryRow("Username", form.username)
+                    SummaryRow("ID Customer", "#${customer.id}")
+                    SummaryRow("Nama", customer.fullName)
+                    SummaryRow("NIK", customer.nik.maskNik())
+                    SummaryRow("TTL", "${customer.birthPlace}, ${DATE_FORMAT.format(customer.birthDate)}")
+                    SummaryRow("Jenis Kelamin", customer.gender)
+                    SummaryRow("Email", customer.email)
+                    SummaryRow("No. HP", customer.phone)
+                    SummaryRow("Alamat", "${customer.address}, ${customer.city}, ${customer.province} ${customer.postalCode}")
+                    SummaryRow("Username", customer.username)
                 }
             }
 
@@ -129,6 +155,29 @@ private fun SummaryRow(label: String, value: String) {
     }
 }
 
+/**
+ * Data customer tidak ditemukan, mis. setelah proses aplikasi dimatikan sistem:
+ * repository palsu menyimpan data di memori saja.
+ */
+@Composable
+private fun CustomerNotFound(onRegisterAnother: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Data customer tidak ditemukan", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onRegisterAnother, shape = RoundedCornerShape(12.dp)) { Text("Kembali ke Pendaftaran") }
+    }
+}
+
+private val DATE_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.forLanguageTag("id-ID"))
+
 /** Tampilkan hanya 4 digit awal dan akhir NIK. */
 private fun String.maskNik(): String =
     if (length == 16) take(4) + "*".repeat(8) + takeLast(4) else this
@@ -142,11 +191,12 @@ private object Color {
 private fun SuccessScreenPreview() {
     CustomerRegistrationTheme {
         SuccessScreen(
-            form = CustomerForm(
+            customer = Customer(
+                id = 1,
                 fullName = "Budi Santoso",
                 nik = "3273010101900001",
                 birthPlace = "Bandung",
-                birthDateMillis = 631152000000,
+                birthDate = LocalDate.of(1990, 1, 1),
                 gender = "Laki-laki",
                 email = "budi@email.com",
                 phone = "081234567890",
@@ -155,6 +205,7 @@ private fun SuccessScreenPreview() {
                 city = "Bandung",
                 postalCode = "40111",
                 username = "budi_s",
+                subscribeNewsletter = false,
             ),
             onDone = {},
         )

@@ -17,4 +17,6 @@ import id.my.jvm.customerregistration.domain.model.Customer
 /** Satu pintu akses data customer. Implementasinya ada di data layer. */
 interface CustomerRepository {
     suspend fun register(customer: Customer, password: String): AppResult<Customer>
+
+    suspend fun getCustomer(id: Long): AppResult<Customer>
 }

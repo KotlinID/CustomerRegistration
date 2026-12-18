@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Repository palsu (in-memory) untuk Sesi 2.
- * Di Sesi 3 diganti implementasi yang memanggil customer-api.
+ * Data hilang saat proses aplikasi mati; di Sesi 3 diganti implementasi yang memanggil customer-api.
  */
 class FakeCustomerRepository(
     private val latencyMs: Long = 1_500,
@@ -43,6 +43,10 @@ class FakeCustomerRepository(
                 AppResult.Ok(saved)
             }
         }
+    }
+
+    override suspend fun getCustomer(id: Long): AppResult<Customer> = mutex.withLock {
+        customers[id]?.let { AppResult.Ok(it) } ?: AppResult.Err(AppError.NOT_FOUND)
     }
 
     companion object {
